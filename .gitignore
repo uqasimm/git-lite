@@ -1,0 +1,10 @@
+# compiled output
+gitlite
+gitlite.exe
+*.o
+*.exe
+
+.gitlite/
+
+# VS Code settings
+.vscode/
