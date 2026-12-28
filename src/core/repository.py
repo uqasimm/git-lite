@@ -41,3 +41,59 @@ class Repository:
 
     def is_initialized(self):
         return self.metadata_dir.exists()
+    
+    def add_file(self, file_path):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        file_path = Path(file_path).resolve()
+
+        try:
+            relative_path = file_path.relative_to(self.root)
+        except ValueError:
+            raise ValueError("File is outside the repository!")
+
+        if not file_path.is_file():
+            raise FileNotFoundError("File does not exist!")
+
+        content = file_path.read_text(encoding="utf-8")
+
+        staging = self._read_json("staging.json")
+
+        relative_path = relative_path.as_posix()
+
+        if relative_path not in staging:
+            staging.append(relative_path)
+
+        self._write_json("staging.json", staging)
+
+        print(f"File staged: {relative_path}")
+
+    def get_staged_files(self):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        return self._read_json("staging.json")
+
+    def unstage_file(self, file_path):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        file_path = Path(file_path)
+
+        if file_path.is_absolute():
+            try:
+                file_path = file_path.resolve().relative_to(self.root)
+            except ValueError:
+                raise ValueError("File is outside the repository!")
+
+        relative_path = file_path.as_posix()
+
+        staging = self._read_json("staging.json")
+
+        if relative_path in staging:
+            staging.remove(relative_path)
+            self._write_json("staging.json", staging)
+            print(f"File unstaged: {relative_path}")
+        else:
+            print("File is not staged.")
