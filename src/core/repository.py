@@ -315,3 +315,119 @@ class Repository:
             current_commit = commit["parent_id"]
 
         return history
+    
+    def get_current_branch(self):
+        return (self.metadata_dir / "HEAD").read_text(
+            encoding="utf-8"
+        ).strip()
+
+    def create_branch(self, branch_name):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        if not branch_name or any(
+            char.isspace() for char in branch_name
+        ):
+            raise ValueError("Invalid branch name!")
+
+        branches = self._read_json("branches.json")
+
+        if branch_name in branches:
+            raise ValueError("Branch already exists!")
+
+        current_branch = self.get_current_branch()
+
+        branches[branch_name] = branches[current_branch]
+
+        self._write_json("branches.json", branches)
+
+        print(f"Branch '{branch_name}' created successfully!")
+
+    def switch_branch(self, branch_name):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        branches = self._read_json("branches.json")
+
+        if branch_name not in branches:
+            raise ValueError("Branch does not exist!")
+
+        current_branch = self.get_current_branch()
+
+        if current_branch == branch_name:
+            print("Already on this branch.")
+            return
+
+        result = self.status()
+
+        if any(result[key] for key in (
+            "staged", "modified", "deleted"
+        )):
+            raise RuntimeError(
+                "Commit or stage your changes before switching branches!"
+            )
+
+        commits = self._read_json("commits.json")
+
+        old_commit_id = branches[current_branch]
+        new_commit_id = branches[branch_name]
+
+        old_snapshot = {}
+        new_snapshot = {}
+
+        if old_commit_id:
+            for entry in commits[old_commit_id]["snapshot"]:
+                old_snapshot[entry["path"]] = entry["content_id"]
+
+        if new_commit_id:
+            for entry in commits[new_commit_id]["snapshot"]:
+                new_snapshot[entry["path"]] = entry["content_id"]
+
+        for path in old_snapshot:
+            if path not in new_snapshot:
+                file_path = self.root / path
+
+                if file_path.is_file():
+                    file_path.unlink()
+
+        for path, content_id in new_snapshot.items():
+            file_path = self.root / path
+
+            if path not in old_snapshot and file_path.exists():
+                raise RuntimeError(
+                    f"Untracked file would be overwritten: {path}"
+                )
+
+            object_path = self.metadata_dir / "objects" / content_id
+
+            if not object_path.is_file():
+                raise FileNotFoundError(
+                    f"Missing object: {content_id}"
+                )
+
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+
+            content = object_path.read_text(encoding="utf-8")
+            file_path.write_text(content, encoding="utf-8")
+
+        (self.metadata_dir / "HEAD").write_text(
+            branch_name,
+            encoding="utf-8"
+        )
+
+        print(f"Switched to branch '{branch_name}'!")
+
+    def list_branches(self):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        branches = self._read_json("branches.json")
+        current = self.get_current_branch()
+
+        print("\n========== BRANCHES ==========")
+
+        for name in branches:
+            marker = "*" if name == current else " "
+            print(f"{marker} {name}")
+
+        return branches
