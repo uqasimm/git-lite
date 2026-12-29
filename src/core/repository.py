@@ -11,6 +11,12 @@ from ..dsa.tree import Tree
 from ..dsa.stack import Stack
 from ..dsa.queue import Queue
 from ..dsa.searching import linear_search, binary_search
+from ..dsa.sorting import (
+    bubble_sort,
+    insertion_sort,
+    merge_sort,
+    quick_sort
+)
 
 class Repository:
     def __init__(self, path):
@@ -960,3 +966,73 @@ class Repository:
             return None
 
         return commits[commit_ids[index]]
+
+    def sort_commits(self, algorithm="merge"):
+        commits = list(self._read_json("commits.json").values())
+
+        timestamps = [commit["timestamp"] for commit in commits]
+
+        if algorithm == "bubble":
+            sorted_timestamps = bubble_sort(timestamps)
+
+        elif algorithm == "insertion":
+            sorted_timestamps = insertion_sort(timestamps)
+
+        elif algorithm == "merge":
+            sorted_timestamps = merge_sort(timestamps)
+
+        elif algorithm == "quick":
+            sorted_timestamps = quick_sort(timestamps)
+
+        else:
+            raise ValueError("Invalid sorting algorithm!")
+
+        sorted_commits = []
+
+        for timestamp in sorted_timestamps:
+            for commit in commits:
+                if commit["timestamp"] == timestamp and commit not in sorted_commits:
+                    sorted_commits.append(commit)
+                    break
+
+        return sorted_commits
+
+    def sort_files(self, algorithm="merge"):
+        files = []
+
+        for file in self.root.rglob("*"):
+            if file.is_file() and ".gitlite" not in file.parts:
+                files.append(file.relative_to(self.root).as_posix())
+
+        if algorithm == "bubble":
+            return bubble_sort(files)
+
+        elif algorithm == "insertion":
+            return insertion_sort(files)
+
+        elif algorithm == "merge":
+            return merge_sort(files)
+
+        elif algorithm == "quick":
+            return quick_sort(files)
+
+        else:
+            raise ValueError("Invalid sorting algorithm!")
+
+    def sort_branches(self, algorithm="merge"):
+        branches = self.list_branches()
+
+        if algorithm == "bubble":
+            return bubble_sort(branches)
+
+        elif algorithm == "insertion":
+            return insertion_sort(branches)
+
+        elif algorithm == "merge":
+            return merge_sort(branches)
+
+        elif algorithm == "quick":
+            return quick_sort(branches)
+
+        else:
+            raise ValueError("Invalid sorting algorithm!")
