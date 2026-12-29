@@ -9,6 +9,7 @@ from src.dsa.graph import Graph
 from ..dsa.hash_table import HashTable
 from ..dsa.tree import Tree
 from ..dsa.stack import Stack
+from ..dsa.queue import Queue
 
 class Repository:
     def __init__(self, path):
@@ -17,6 +18,7 @@ class Repository:
         self.commit_index = HashTable()
         self.file_tree = Tree("root")
         self.undo_stack = Stack()
+        self.operation_queue = Queue()
 
     def initialize(self):
         self.root.mkdir(parents=True, exist_ok=True)
@@ -57,31 +59,43 @@ class Repository:
         return self.metadata_dir.exists()
     
     def add_file(self, file_path):
+        self.add_files([file_path])
+
+    def add_files(self, file_paths):
         if not self.is_initialized():
             raise RuntimeError("Repository is not initialized!")
 
-        file_path = Path(file_path).resolve()
+        operation_queue = Queue()
 
-        try:
-            relative_path = file_path.relative_to(self.root)
-        except ValueError:
-            raise ValueError("File is outside the repository!")
-
-        if not file_path.is_file():
-            raise FileNotFoundError("File does not exist!")
-
-        content = file_path.read_text(encoding="utf-8")
+        for file_path in file_paths:
+            operation_queue.enqueue(file_path)
 
         staging = self._read_json("staging.json")
 
-        relative_path = relative_path.as_posix()
+        while not operation_queue.empty():
 
-        if relative_path not in staging:
-            staging.append(relative_path)
+            file_path = Path(operation_queue.dequeue()).resolve()
+
+            try:
+                relative_path = file_path.relative_to(self.root)
+            except ValueError:
+                raise ValueError("File is outside the repository!")
+
+            if not file_path.is_file():
+                raise FileNotFoundError(
+                    f"File does not exist: {file_path}"
+                )
+
+            relative_path = relative_path.as_posix()
+
+            if relative_path not in staging:
+                staging.append(relative_path)
+
+            print(f"File staged: {relative_path}")
 
         self._write_json("staging.json", staging)
 
-        print(f"File staged: {relative_path}")
+        print("All file operations processed successfully!")
 
     def get_staged_files(self):
         if not self.is_initialized():
