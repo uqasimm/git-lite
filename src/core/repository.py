@@ -1,5 +1,10 @@
 import json
+import time
+
 from pathlib import Path
+
+from src.core.hash import hash_content
+from src.core.commit import FileEntry, Commit, make_commit_id
 
 class Repository:
     def __init__(self, path):
@@ -26,6 +31,8 @@ class Repository:
         )
 
         print("Git-Lite repository initialized successfully!")
+        
+        (self.metadata_dir / "objects").mkdir()
 
     def _write_json(self, filename, data):
         file_path = self.metadata_dir / filename
@@ -97,3 +104,96 @@ class Repository:
             print(f"File unstaged: {relative_path}")
         else:
             print("File is not staged.")
+    
+    def create_commit(self, message):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        if not message.strip():
+            raise ValueError("Commit message cannot be empty!")
+
+        staging = self._read_json("staging.json")
+
+        if not staging:
+            raise ValueError("Nothing to commit!")
+
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        branch = (self.metadata_dir / "HEAD").read_text(
+            encoding="utf-8"
+        ).strip()
+
+        parent_id = branches[branch] or ""
+
+        snapshot = {}
+
+        if parent_id:
+            parent = commits[parent_id]
+
+            for entry in parent["snapshot"]:
+                snapshot[entry["path"]] = entry["content_id"]
+
+        for relative_path in staging:
+            file_path = self.root / relative_path
+
+            if not file_path.is_file():
+                raise FileNotFoundError(
+                    f"Staged file no longer exists: {relative_path}"
+                )
+
+            content = file_path.read_text(encoding="utf-8")
+            content_id = hash_content(content)
+
+            object_path = self.metadata_dir / "objects" / content_id
+
+            object_path.write_text(content, encoding="utf-8")
+
+            snapshot[relative_path] = content_id
+
+        file_entries = [
+            FileEntry(path, content_id)
+            for path, content_id in snapshot.items()
+        ]
+
+        timestamp = int(time.time())
+
+        commit_id = make_commit_id(
+            message,
+            timestamp,
+            parent_id,
+            file_entries
+        )
+
+        new_commit = Commit(
+            id=commit_id,
+            message=message,
+            timestamp=timestamp,
+            parent_id=parent_id,
+            snapshot=file_entries
+        )
+
+        commits[commit_id] = {
+            "id": new_commit.id,
+            "message": new_commit.message,
+            "timestamp": new_commit.timestamp,
+            "parent_id": new_commit.parent_id,
+            "snapshot": [
+                {
+                    "path": entry.path,
+                    "content_id": entry.content_id
+                }
+                for entry in new_commit.snapshot
+            ]
+        }
+
+        branches[branch] = commit_id
+
+        self._write_json("commits.json", commits)
+        self._write_json("branches.json", branches)
+        self._write_json("staging.json", [])
+
+        print("Commit created successfully!")
+        print("Commit ID:", commit_id)
+
+        return new_commit
