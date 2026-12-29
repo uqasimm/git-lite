@@ -431,3 +431,205 @@ class Repository:
             print(f"{marker} {name}")
 
         return branches
+
+    
+    def _get_ancestors(self, commit_id, commits):
+        ancestors = {}
+        pending = [(commit_id, 0)]
+
+        while pending:
+            current, distance = pending.pop(0)
+
+            if not current or current in ancestors:
+                continue
+
+            ancestors[current] = distance
+
+            commit = commits[current]
+
+            pending.append((commit["parent_id"], distance + 1))
+
+            merge_parent = commit.get("merge_parent_id", "")
+
+            if merge_parent:
+                pending.append((merge_parent, distance + 1))
+
+        return ancestors
+
+    def merge_branch(self, branch_name):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        current_branch = self.get_current_branch()
+
+        if branch_name == current_branch:
+            raise ValueError("Cannot merge the current branch!")
+
+        branches = self._read_json("branches.json")
+        commits = self._read_json("commits.json")
+
+        if branch_name not in branches:
+            raise ValueError("Branch does not exist!")
+
+        result = self.status()
+
+        if any(result[key] for key in (
+            "staged", "modified", "untracked", "deleted"
+        )):
+            raise RuntimeError(
+                "Commit or clean your changes before merging!"
+            )
+
+        ours_id = branches[current_branch]
+        theirs_id = branches[branch_name]
+
+        if theirs_id is None:
+            raise ValueError("The target branch has no commits!")
+
+        if ours_id == theirs_id:
+            print("Already up to date!")
+            return
+
+        ours_ancestors = self._get_ancestors(ours_id, commits)
+        theirs_ancestors = self._get_ancestors(theirs_id, commits)
+
+        common = set(ours_ancestors) & set(theirs_ancestors)
+
+        if not common:
+            raise ValueError("No common ancestor found!")
+
+        base_id = min(
+            common,
+            key=lambda cid: (
+                ours_ancestors[cid] + theirs_ancestors[cid]
+            )
+        )
+
+        def get_snapshot(commit_id):
+            if not commit_id:
+                return {}
+
+            return {
+                entry["path"]: entry["content_id"]
+                for entry in commits[commit_id]["snapshot"]
+            }
+
+        base = get_snapshot(base_id)
+        ours = get_snapshot(ours_id)
+        theirs = get_snapshot(theirs_id)
+
+        merged = {}
+        conflicts = []
+
+        all_paths = set(base) | set(ours) | set(theirs)
+
+        for path in all_paths:
+            base_value = base.get(path)
+            ours_value = ours.get(path)
+            theirs_value = theirs.get(path)
+
+            if ours_value == theirs_value:
+                chosen = ours_value
+
+            elif ours_value == base_value:
+                chosen = theirs_value
+
+            elif theirs_value == base_value:
+                chosen = ours_value
+
+            else:
+                conflicts.append(path)
+                continue
+
+            if chosen is not None:
+                merged[path] = chosen
+
+        if conflicts:
+            raise ValueError(
+                f"Merge conflicts detected: {conflicts}"
+            )
+
+        for path in set(ours) | set(merged):
+
+            file_path = self.root / path
+
+            if path not in merged:
+                if file_path.is_file():
+                    file_path.unlink()
+
+            else:
+                content_id = merged[path]
+
+                object_path = (
+                    self.metadata_dir / "objects" / content_id
+                )
+
+                if not object_path.is_file():
+                    raise FileNotFoundError(
+                        f"Missing object: {content_id}"
+                    )
+
+                file_path.parent.mkdir(
+                    parents=True,
+                    exist_ok=True
+                )
+
+                content = object_path.read_text(
+                    encoding="utf-8"
+                )
+
+                file_path.write_text(
+                    content,
+                    encoding="utf-8"
+                )
+
+        file_entries = [
+            FileEntry(path, content_id)
+            for path, content_id in merged.items()
+        ]
+
+        timestamp = int(time.time())
+        message = f"Merge branch '{branch_name}'"
+
+        commit_id = make_commit_id(
+            message,
+            timestamp,
+            ours_id,
+            file_entries,
+            theirs_id
+        )
+
+        new_commit = Commit(
+            id=commit_id,
+            message=message,
+            timestamp=timestamp,
+            parent_id=ours_id,
+            snapshot=file_entries,
+            merge_parent_id=theirs_id
+        )
+
+        commits[commit_id] = {
+            "id": commit_id,
+            "message": message,
+            "timestamp": timestamp,
+            "parent_id": ours_id,
+            "merge_parent_id": theirs_id,
+            "snapshot": [
+                {
+                    "path": entry.path,
+                    "content_id": entry.content_id
+                }
+                for entry in file_entries
+            ]
+        }
+
+        branches[current_branch] = commit_id
+
+        self._write_json("commits.json", commits)
+        self._write_json("branches.json", branches)
+
+        print("\nMerge successful!")
+        print("Merged branch:", branch_name)
+        print("Merge commit:", commit_id)
+
+        return new_commit

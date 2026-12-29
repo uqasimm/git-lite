@@ -15,10 +15,11 @@ class Commit:
     timestamp: int
     parent_id: str
     snapshot: list[FileEntry] = field(default_factory=list)
+    merge_parent_id: str = ""
 
 
-def make_commit_id(message, timestamp, parent_id, snapshot):
-    data = message + str(timestamp) + parent_id
+def make_commit_id(message, timestamp, parent_id, snapshot, merge_parent_id = ""):
+    data = message + str(timestamp) + parent_id + merge_parent_id
 
     for file in snapshot:
         data += file.path + file.content_id
