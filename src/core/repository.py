@@ -633,3 +633,171 @@ class Repository:
         print("Merge commit:", commit_id)
 
         return new_commit
+
+    def _restore_snapshot(self, old_snapshot, new_snapshot):
+        for path in old_snapshot:
+            if path not in new_snapshot:
+                file_path = self.root / path
+
+                if file_path.is_file():
+                    file_path.unlink()
+
+        for path, content_id in new_snapshot.items():
+            file_path = self.root / path
+
+            object_path = (
+                self.metadata_dir / "objects" / content_id
+            )
+
+            if not object_path.is_file():
+                raise FileNotFoundError(
+                    f"Missing stored object: {content_id}"
+                )
+
+            file_path.parent.mkdir(
+                parents=True,
+                exist_ok=True
+            )
+
+            content = object_path.read_text(encoding="utf-8")
+
+            file_path.write_text(content, encoding="utf-8")
+
+    def _get_commit_snapshot(self, commit_id, commits):
+        if not commit_id:
+            return {}
+
+        if commit_id not in commits:
+            raise ValueError("Commit does not exist!")
+
+        return {
+            entry["path"]: entry["content_id"]
+            for entry in commits[commit_id]["snapshot"]
+        }
+    
+    def restore_file(self, file_path, commit_id=None):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        file_path = Path(file_path)
+
+        if file_path.is_absolute():
+            try:
+                file_path = file_path.resolve().relative_to(self.root)
+            except ValueError:
+                raise ValueError("File is outside the repository!")
+
+        relative_path = file_path.as_posix()
+
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        if commit_id is None:
+            branch = self.get_current_branch()
+            commit_id = branches[branch]
+
+        if not commit_id:
+            raise ValueError("No commit available to restore from!")
+
+        snapshot = self._get_commit_snapshot(commit_id, commits)
+
+        if relative_path not in snapshot:
+            raise ValueError("File does not exist in this commit!")
+
+        content_id = snapshot[relative_path]
+
+        object_path = self.metadata_dir / "objects" / content_id
+
+        if not object_path.is_file():
+            raise FileNotFoundError("Stored file object is missing!")
+
+        destination = self.root / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+
+        content = object_path.read_text(encoding="utf-8")
+        destination.write_text(content, encoding="utf-8")
+
+        staging = self._read_json("staging.json")
+
+        if relative_path in staging:
+            staging.remove(relative_path)
+            self._write_json("staging.json", staging)
+
+        print(f"Restored: {relative_path}")
+    
+    def restore_all(self, commit_id=None):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        branch = self.get_current_branch()
+
+        if commit_id is None:
+            commit_id = branches[branch]
+
+        if not commit_id:
+            raise ValueError("No commit available to restore from!")
+
+        current_snapshot = self._get_commit_snapshot(
+            branches[branch], commits
+        )
+
+        target_snapshot = self._get_commit_snapshot(
+            commit_id, commits
+        )
+
+        self._restore_snapshot(
+            current_snapshot,
+            target_snapshot
+        )
+
+        self._write_json("staging.json", [])
+
+        print("Repository files restored successfully!")
+    
+    def undo_last_commit(self):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        branch = self.get_current_branch()
+        current_id = branches[branch]
+
+        if not current_id:
+            raise ValueError("There is no commit to undo!")
+
+        result = self.status()
+
+        if any(result[key] for key in (
+            "staged", "modified", "untracked", "deleted"
+        )):
+            raise RuntimeError(
+                "Commit or clean your changes before undoing!"
+            )
+
+        current_commit = commits[current_id]
+        parent_id = current_commit["parent_id"]
+
+        current_snapshot = self._get_commit_snapshot(
+            current_id, commits
+        )
+
+        parent_snapshot = self._get_commit_snapshot(
+            parent_id, commits
+        )
+
+        self._restore_snapshot(
+            current_snapshot,
+            parent_snapshot
+        )
+
+        branches[branch] = parent_id
+
+        self._write_json("branches.json", branches)
+        self._write_json("staging.json", [])
+
+        print("Latest commit undone successfully!")
