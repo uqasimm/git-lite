@@ -8,6 +8,7 @@ from src.core.commit import FileEntry, Commit, make_commit_id
 from src.dsa.graph import Graph
 from ..dsa.hash_table import HashTable
 from ..dsa.tree import Tree
+from ..dsa.stack import Stack
 
 class Repository:
     def __init__(self, path):
@@ -15,6 +16,7 @@ class Repository:
         self.metadata_dir = self.root / ".gitlite"
         self.commit_index = HashTable()
         self.file_tree = Tree("root")
+        self.undo_stack = Stack()
 
     def initialize(self):
         self.root.mkdir(parents=True, exist_ok=True)
@@ -199,6 +201,7 @@ class Repository:
         self._write_json("commits.json", commits)
         self._write_json("branches.json", branches)
         self._write_json("staging.json", [])
+        self.undo_stack.push(commit_id)
 
         print("Commit created successfully!")
         print("Commit ID:", commit_id)
@@ -786,11 +789,15 @@ class Repository:
                 "Commit or clean your changes before undoing!"
             )
 
-        current_commit = commits[current_id]
+        self.build_undo_stack(current_id, commits)
+
+        undo_id = self.undo_stack.pop()
+
+        current_commit = commits[undo_id]
         parent_id = current_commit["parent_id"]
 
         current_snapshot = self._get_commit_snapshot(
-            current_id, commits
+            undo_id, commits
         )
 
         parent_snapshot = self._get_commit_snapshot(
@@ -808,7 +815,6 @@ class Repository:
         self._write_json("staging.json", [])
 
         print("Latest commit undone successfully!")
-
     
     def build_commit_graph(self):
         if not self.is_initialized():
@@ -898,3 +904,20 @@ class Repository:
     def show_file_tree(self):
         self.build_file_tree()
         self.file_tree.display()
+
+    def build_undo_stack(self, current_id, commits):
+        self.undo_stack = Stack()
+
+        commit_history = []
+        commit_id = current_id
+
+        while commit_id:
+            commit_history.append(commit_id)
+
+            commit_data = commits[commit_id]
+            commit_id = commit_data["parent_id"]
+
+        for commit_id in reversed(commit_history):
+            self.undo_stack.push(commit_id)
+
+        return self.undo_stack.size()
