@@ -5,6 +5,7 @@ from pathlib import Path
 
 from src.core.hash import hash_content
 from src.core.commit import FileEntry, Commit, make_commit_id
+from src.dsa.graph import Graph
 
 class Repository:
     def __init__(self, path):
@@ -801,3 +802,39 @@ class Repository:
         self._write_json("staging.json", [])
 
         print("Latest commit undone successfully!")
+
+    
+    def build_commit_graph(self):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        commits = self._read_json("commits.json")
+
+        graph = Graph()
+
+        for commit_id in commits:
+            graph.add_vertex(commit_id)
+
+        for commit_id, commit in commits.items():
+
+            parent_id = commit.get("parent_id", "")
+
+            if parent_id and parent_id in commits:
+                graph.add_edge(parent_id, commit_id)
+
+            merge_parent_id = commit.get(
+                "merge_parent_id", ""
+            )
+
+            if merge_parent_id and merge_parent_id in commits:
+                graph.add_edge(merge_parent_id, commit_id)
+
+        return graph
+
+    def show_commit_graph(self):
+        graph = self.build_commit_graph()
+
+        print("\n========== COMMIT GRAPH ==========")
+        graph.display_graph()
+
+        return graph
