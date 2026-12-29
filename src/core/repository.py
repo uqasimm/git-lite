@@ -1020,7 +1020,7 @@ class Repository:
             raise ValueError("Invalid sorting algorithm!")
 
     def sort_branches(self, algorithm="merge"):
-        branches = self.list_branches()
+        branches = list(self.list_branches().keys())
 
         if algorithm == "bubble":
             return bubble_sort(branches)
