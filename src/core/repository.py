@@ -10,6 +10,7 @@ from ..dsa.hash_table import HashTable
 from ..dsa.tree import Tree
 from ..dsa.stack import Stack
 from ..dsa.queue import Queue
+from ..dsa.searching import linear_search, binary_search
 
 class Repository:
     def __init__(self, path):
@@ -935,3 +936,27 @@ class Repository:
             self.undo_stack.push(commit_id)
 
         return self.undo_stack.size()
+
+    def search_commit(self, commit_id):
+        commits = self._read_json("commits.json")
+
+        commit_ids = list(commits.keys())
+
+        index = linear_search(commit_ids, commit_id)
+
+        if index == -1:
+            return None
+
+        return commits[commit_ids[index]]
+
+    def search_commit_binary(self, commit_id):
+        commits = self._read_json("commits.json")
+
+        commit_ids = sorted(commits.keys())
+
+        index = binary_search(commit_ids, commit_id)
+
+        if index == -1:
+            return None
+
+        return commits[commit_ids[index]]
