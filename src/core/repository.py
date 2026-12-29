@@ -197,3 +197,121 @@ class Repository:
         print("Commit ID:", commit_id)
 
         return new_commit
+
+    
+    def status(self):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        staging = self._read_json("staging.json")
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        branch = (self.metadata_dir / "HEAD").read_text(
+            encoding="utf-8"
+        ).strip()
+
+        latest_commit = branches[branch]
+
+        tracked = {}
+
+        if latest_commit:
+            for entry in commits[latest_commit]["snapshot"]:
+                tracked[entry["path"]] = entry["content_id"]
+
+        staged = []
+        modified = []
+        untracked = []
+        deleted = []
+
+        for path in staging:
+            if (self.root / path).is_file():
+                staged.append(path)
+            else:
+                deleted.append(path)
+
+        for file_path in self.root.rglob("*"):
+
+            if not file_path.is_file():
+                continue
+
+            if self.metadata_dir in file_path.parents:
+                continue
+
+            relative_path = file_path.relative_to(
+                self.root
+            ).as_posix()
+
+            if relative_path in staging:
+                continue
+
+            content = file_path.read_text(encoding="utf-8")
+            current_hash = hash_content(content)
+
+            if relative_path not in tracked:
+                untracked.append(relative_path)
+
+            elif current_hash != tracked[relative_path]:
+                modified.append(relative_path)
+
+        for path in tracked:
+            if not (self.root / path).is_file():
+                if path not in deleted:
+                    deleted.append(path)
+
+        result = {
+            "staged": staged,
+            "modified": modified,
+            "untracked": untracked,
+            "deleted": deleted
+        }
+
+        print("\n========== GIT-LITE STATUS ==========")
+        print("Branch:", branch)
+
+        print("\nStaged files:", staged)
+        print("Modified files:", modified)
+        print("Untracked files:", untracked)
+        print("Deleted files:", deleted)
+
+        return result
+
+    
+    def log(self):
+        if not self.is_initialized():
+            raise RuntimeError("Repository is not initialized!")
+
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        branch = (self.metadata_dir / "HEAD").read_text(
+            encoding="utf-8"
+        ).strip()
+
+        current_commit = branches[branch]
+
+        if current_commit is None:
+            print("No commits yet.")
+            return []
+
+        history = []
+
+        print("\n========== COMMIT HISTORY ==========")
+
+        while current_commit:
+
+            if current_commit not in commits:
+                raise ValueError("Broken commit history!")
+
+            commit = commits[current_commit]
+
+            history.append(commit)
+
+            print("\nCommit:", commit["id"])
+            print("Message:", commit["message"])
+            print("Timestamp:", commit["timestamp"])
+            print("Files:", len(commit["snapshot"]))
+
+            current_commit = commit["parent_id"]
+
+        return history
