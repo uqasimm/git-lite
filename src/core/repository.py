@@ -7,12 +7,14 @@ from src.core.hash import hash_content
 from src.core.commit import FileEntry, Commit, make_commit_id
 from src.dsa.graph import Graph
 from ..dsa.hash_table import HashTable
+from ..dsa.tree import Tree
 
 class Repository:
     def __init__(self, path):
         self.root = Path(path).resolve()
         self.metadata_dir = self.root / ".gitlite"
         self.commit_index = HashTable()
+        self.file_tree = Tree("root")
 
     def initialize(self):
         self.root.mkdir(parents=True, exist_ok=True)
@@ -858,3 +860,41 @@ class Repository:
             self.build_commit_index()
 
         return self.commit_index.get(commit_id)
+
+    def build_file_tree(self):
+        self.file_tree = Tree("root")
+
+        ignored_folders = {
+            ".venv",
+            "__pycache__",
+            ".git",
+            ".gitlite",
+            ".pytest_cache",
+            "node_modules"
+        }
+
+        ignored_files = {
+            "test_tree.py"
+        }
+
+        for file_path in self.root.rglob("*"):
+
+            relative_path = file_path.relative_to(self.root)
+
+            if any(part in ignored_folders for part in relative_path.parts):
+                continue
+
+            if file_path.name in ignored_files:
+                continue
+
+            if file_path.is_file():
+                self.file_tree.add_path(
+                str(relative_path),
+                is_file=True
+                )
+
+        return self.file_tree
+    
+    def show_file_tree(self):
+        self.build_file_tree()
+        self.file_tree.display()
