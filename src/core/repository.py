@@ -18,6 +18,15 @@ from ..dsa.sorting import (
     quick_sort
 )
 
+IGNORED_FOLDERS = {
+    ".venv",
+    "__pycache__",
+    ".git",
+    ".gitlite",
+    ".pytest_cache",
+    "node_modules"
+}
+
 class Repository:
     def __init__(self, path):
         self.root = Path(path).resolve()
@@ -266,18 +275,29 @@ class Repository:
             if not file_path.is_file():
                 continue
 
-            if self.metadata_dir in file_path.parents:
-                continue
-
             relative_path = file_path.relative_to(
                 self.root
-            ).as_posix()
+            )
+
+            if any(part in IGNORED_FOLDERS for part in relative_path.parts):
+                continue
+
+            relative_path = relative_path.as_posix()
 
             if relative_path in staging:
                 continue
 
-            content = file_path.read_text(encoding="utf-8")
-            current_hash = hash_content(content)
+            try:
+                content = file_path.read_text(encoding="utf-8")
+                current_hash = hash_content(content)
+
+            except UnicodeDecodeError:
+                if relative_path not in tracked:
+                    untracked.append(relative_path)
+                else:
+                    modified.append(relative_path)
+
+                continue
 
             if relative_path not in tracked:
                 untracked.append(relative_path)
@@ -306,7 +326,6 @@ class Repository:
         print("Deleted files:", deleted)
 
         return result
-
     
     def log(self):
         if not self.is_initialized():
@@ -653,6 +672,7 @@ class Repository:
                 for entry in file_entries
             ]
         }
+        self.commit_index.put(commit_id, commits[commit_id])
 
         branches[current_branch] = commit_id
 
@@ -891,18 +911,7 @@ class Repository:
     def build_file_tree(self):
         self.file_tree = Tree("root")
 
-        ignored_folders = {
-            ".venv",
-            "__pycache__",
-            ".git",
-            ".gitlite",
-            ".pytest_cache",
-            "node_modules"
-        }
-
-        ignored_files = {
-            "test_tree.py"
-        }
+        ignored_folders = IGNORED_FOLDERS
 
         for file_path in self.root.rglob("*"):
 
@@ -911,13 +920,10 @@ class Repository:
             if any(part in ignored_folders for part in relative_path.parts):
                 continue
 
-            if file_path.name in ignored_files:
-                continue
-
             if file_path.is_file():
                 self.file_tree.add_path(
-                str(relative_path),
-                is_file=True
+                    str(relative_path),
+                    is_file=True
                 )
 
         return self.file_tree
@@ -968,41 +974,50 @@ class Repository:
         return commits[commit_ids[index]]
 
     def sort_commits(self, algorithm="merge"):
-        commits = list(self._read_json("commits.json").values())
+        commits = self._read_json("commits.json")
 
-        timestamps = [commit["timestamp"] for commit in commits]
+        commit_lookup = {
+            commit_id: commit
+            for commit_id, commit in commits.items()
+        }
+
+        items = [
+            (commit["timestamp"], commit_id)
+            for commit_id, commit in commits.items()
+        ]
 
         if algorithm == "bubble":
-            sorted_timestamps = bubble_sort(timestamps)
+            sorted_items = bubble_sort(items)
 
         elif algorithm == "insertion":
-            sorted_timestamps = insertion_sort(timestamps)
+            sorted_items = insertion_sort(items)
 
         elif algorithm == "merge":
-            sorted_timestamps = merge_sort(timestamps)
+            sorted_items = merge_sort(items)
 
         elif algorithm == "quick":
-            sorted_timestamps = quick_sort(timestamps)
+            sorted_items = quick_sort(items)
 
         else:
             raise ValueError("Invalid sorting algorithm!")
 
-        sorted_commits = []
-
-        for timestamp in sorted_timestamps:
-            for commit in commits:
-                if commit["timestamp"] == timestamp and commit not in sorted_commits:
-                    sorted_commits.append(commit)
-                    break
-
-        return sorted_commits
+        return [
+            commit_lookup[commit_id]
+            for timestamp, commit_id in sorted_items
+        ]
 
     def sort_files(self, algorithm="merge"):
         files = []
 
         for file in self.root.rglob("*"):
-            if file.is_file() and ".gitlite" not in file.parts:
-                files.append(file.relative_to(self.root).as_posix())
+
+            relative_path = file.relative_to(self.root)
+
+            if any(part in IGNORED_FOLDERS for part in relative_path.parts):
+                continue
+
+            if file.is_file():
+                files.append(relative_path.as_posix())
 
         if algorithm == "bubble":
             return bubble_sort(files)
