@@ -6,11 +6,13 @@ from pathlib import Path
 from src.core.hash import hash_content
 from src.core.commit import FileEntry, Commit, make_commit_id
 from src.dsa.graph import Graph
+from ..dsa.hash_table import HashTable
 
 class Repository:
     def __init__(self, path):
         self.root = Path(path).resolve()
         self.metadata_dir = self.root / ".gitlite"
+        self.commit_index = HashTable()
 
     def initialize(self):
         self.root.mkdir(parents=True, exist_ok=True)
@@ -187,6 +189,8 @@ class Repository:
                 for entry in new_commit.snapshot
             ]
         }
+
+        self.commit_index.put(commit_id, commits[commit_id])
 
         branches[branch] = commit_id
 
@@ -838,3 +842,19 @@ class Repository:
         graph.display_graph()
 
         return graph
+
+    def build_commit_index(self):
+        commits = self._read_json("commits.json")
+
+        self.commit_index.clear()
+
+        for commit_id, commit_data in commits.items():
+            self.commit_index.put(commit_id, commit_data)
+
+        return self.commit_index.size()
+
+    def get_commit(self, commit_id):
+        if not self.commit_index.contains(commit_id):
+            self.build_commit_index()
+
+        return self.commit_index.get(commit_id)
