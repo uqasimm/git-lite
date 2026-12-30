@@ -10,7 +10,9 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QMessageBox,
     QGridLayout,
-    QGroupBox
+    QGroupBox,
+    QListWidget,
+    QListWidgetItem
 )
 
 from PyQt6.QtCore import Qt
@@ -175,21 +177,60 @@ class MainWindow(QMainWindow):
         self.repo_path_label.setObjectName("page_description")
 
         content_layout.addWidget(self.repo_path_label)
+
+        explorer_title = QLabel("Repository Explorer")
+        explorer_title.setObjectName("section_title")
+
+        content_layout.addWidget(explorer_title)
+
+        explorer_layout = QHBoxLayout()
+        explorer_layout.setSpacing(15)
+
+        unstaged_panel = QFrame()
+        unstaged_panel.setObjectName("welcome_card")
+
+        unstaged_layout = QVBoxLayout(unstaged_panel)
+
+        unstaged_heading = QLabel("Unstaged Changes")
+        unstaged_heading.setObjectName("welcome_title")
+
+        self.unstaged_list = QListWidget()
+        self.unstaged_list.setObjectName("file_list")
+
+        self.stage_btn = QPushButton("Stage Selected")
+        self.stage_btn.setObjectName("primary_button")
+
+        unstaged_layout.addWidget(unstaged_heading)
+        unstaged_layout.addWidget(self.unstaged_list)
+        unstaged_layout.addWidget(self.stage_btn)
+
+        staged_panel = QFrame()
+        staged_panel.setObjectName("welcome_card")
+
+        staged_layout = QVBoxLayout(staged_panel)
+
+        staged_heading = QLabel("Staged Changes")
+        staged_heading.setObjectName("welcome_title")
+
+        self.staged_list = QListWidget()
+        self.staged_list.setObjectName("file_list")
+
+        self.unstage_btn = QPushButton("Unstage Selected")
+        self.unstage_btn.setObjectName("secondary_button")
+
+        staged_layout.addWidget(staged_heading)
+        staged_layout.addWidget(self.staged_list)
+        staged_layout.addWidget(self.unstage_btn)
+
+        explorer_layout.addWidget(unstaged_panel)
+        explorer_layout.addWidget(staged_panel)
+
+        content_layout.addLayout(explorer_layout)
+
+        self.stage_btn.clicked.connect(self.stage_selected_file)
+        self.unstage_btn.clicked.connect(self.unstage_selected_file)
+
         content_layout.addStretch()
-
-        info = QLabel(
-            "No repository opened yet.\n\n"
-            "Your repository status, staged files, and commit "
-            "information will appear here."
-        )
-        info.setObjectName("empty_state")
-        info.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        info.setSizePolicy(
-            QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Expanding
-        )
-
-        content_layout.addWidget(info)
         main_layout.addWidget(sidebar)
         main_layout.addWidget(content)
 
@@ -288,3 +329,73 @@ class MainWindow(QMainWindow):
         self.changes_value.setText(str(changes))
 
         self.repo_path_label.setText(str(repo.root))
+
+        self.unstaged_list.clear()
+        self.staged_list.clear()
+
+        for file_path in status["staged"]:
+            self.staged_list.addItem(file_path)
+
+        for file_path in status["modified"]:
+            self.unstaged_list.addItem(file_path)
+
+        for file_path in status["untracked"]:
+            self.unstaged_list.addItem(file_path)
+
+    def stage_selected_file(self):
+        if self.current_repo is None:
+            return
+
+        selected = self.unstaged_list.currentItem()
+
+        if selected is None:
+            QMessageBox.warning(
+                self,
+                "No File Selected",
+                "Please select a file to stage."
+            )
+            return
+
+        relative_path = selected.text()
+
+        try:
+            file_path = self.current_repo.root / relative_path
+
+            self.current_repo.add_file(str(file_path))
+
+            self.update_dashboard()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Staging Error",
+                str(error)
+            )
+
+    def unstage_selected_file(self):
+        if self.current_repo is None:
+            return
+
+        selected = self.staged_list.currentItem()
+
+        if selected is None:
+            QMessageBox.warning(
+                self,
+                "No File Selected",
+                "Please select a staged file."
+            )
+            return
+
+        relative_path = selected.text()
+
+        try:
+            self.current_repo.unstage_file(relative_path)
+
+            self.update_dashboard()
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Unstaging Error",
+                str(error)
+            )

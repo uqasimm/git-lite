@@ -114,3 +114,38 @@ QMainWindow {
     color: #858b9c;
     font-size: 13px;
 }
+
+#file_list {
+    background-color: #11151e;
+    color: #dce1eb;
+    border: 1px solid #303648;
+    border-radius: 7px;
+    padding: 7px;
+    outline: none;
+}
+
+#file_list::item {
+    padding: 9px;
+    border-radius: 5px;
+}
+
+#file_list::item:selected {
+    background-color: #403b82;
+    color: white;
+}
+
+#file_list::item:hover {
+    background-color: #252a38;
+}
+
+#secondary_button {
+    background-color: #303648;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    padding: 10px;
+}
+
+#secondary_button:hover {
+    background-color: #414960;
+}
