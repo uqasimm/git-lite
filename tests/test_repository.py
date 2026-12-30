@@ -177,20 +177,27 @@ def test_restore_all_from_previous_commit(repo, tmp_path):
     assert file_path.read_text(encoding="utf-8") == "version one"
     assert repo.get_staged_files() == []
 
-def test_undo_last_commit_restores_parent_snapshot(repo, tmp_path):
+def test_undo_last_commit_keeps_changes_staged(repo, tmp_path):
     file_path = tmp_path / "file.txt"
+
     file_path.write_text("version one", encoding="utf-8")
     repo.add_file(file_path)
+
     first_commit = repo.create_commit("First version")
 
     file_path.write_text("version two", encoding="utf-8")
     repo.add_file(file_path)
+
     repo.create_commit("Second version")
 
     repo.undo_last_commit()
 
-    assert file_path.read_text(encoding="utf-8") == "version one"
+    assert file_path.read_text(encoding="utf-8") == "version two"
+
     assert repo.log()[0]["id"] == first_commit.id
+
+    status = repo.status()
+    assert "file.txt" in status["staged"]
 
 def test_get_commit_returns_saved_commit(repo, tmp_path):
     file_path = tmp_path / "file.txt"

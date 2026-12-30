@@ -77,9 +77,20 @@ class Repository:
     def add_file(self, file_path):
         self.add_files([file_path])
 
+    
     def add_files(self, file_paths):
         if not self.is_initialized():
             raise RuntimeError("Repository is not initialized!")
+
+        commits = self._read_json("commits.json")
+        branches = self._read_json("branches.json")
+
+        branch = self.get_current_branch()
+        current_id = branches[branch]
+
+        tracked_paths = self._get_commit_snapshot(
+            current_id, commits
+        )
 
         operation_queue = Queue()
 
@@ -97,12 +108,12 @@ class Repository:
             except ValueError:
                 raise ValueError("File is outside the repository!")
 
-            if not file_path.is_file():
+            relative_path = relative_path.as_posix()
+
+            if not file_path.is_file() and relative_path not in tracked_paths:
                 raise FileNotFoundError(
                     f"File does not exist: {file_path}"
                 )
-
-            relative_path = relative_path.as_posix()
 
             if relative_path not in staging:
                 staging.append(relative_path)
@@ -175,6 +186,10 @@ class Repository:
             file_path = self.root / relative_path
 
             if not file_path.is_file():
+                if relative_path in snapshot:
+                    del snapshot[relative_path]
+                    continue
+
                 raise FileNotFoundError(
                     f"Staged file no longer exists: {relative_path}"
                 )
@@ -237,7 +252,6 @@ class Repository:
         print("Commit ID:", commit_id)
 
         return new_commit
-
     
     def status(self):
         if not self.is_initialized():
@@ -247,10 +261,7 @@ class Repository:
         commits = self._read_json("commits.json")
         branches = self._read_json("branches.json")
 
-        branch = (self.metadata_dir / "HEAD").read_text(
-            encoding="utf-8"
-        ).strip()
-
+        branch = self.get_current_branch()
         latest_commit = branches[branch]
 
         tracked = {}
@@ -260,6 +271,7 @@ class Repository:
                 tracked[entry["path"]] = entry["content_id"]
 
         staged = []
+        staged_deleted = []
         modified = []
         untracked = []
         deleted = []
@@ -268,7 +280,7 @@ class Repository:
             if (self.root / path).is_file():
                 staged.append(path)
             else:
-                deleted.append(path)
+                staged_deleted.append(path)
 
         for file_path in self.root.rglob("*"):
 
@@ -279,7 +291,10 @@ class Repository:
                 self.root
             )
 
-            if any(part in IGNORED_FOLDERS for part in relative_path.parts):
+            if any(
+                part in IGNORED_FOLDERS
+                for part in relative_path.parts
+            ):
                 continue
 
             relative_path = relative_path.as_posix()
@@ -307,11 +322,12 @@ class Repository:
 
         for path in tracked:
             if not (self.root / path).is_file():
-                if path not in deleted:
+                if path not in staging:
                     deleted.append(path)
 
         result = {
             "staged": staged,
+            "staged_deleted": staged_deleted,
             "modified": modified,
             "untracked": untracked,
             "deleted": deleted
@@ -319,8 +335,8 @@ class Repository:
 
         print("\n========== GIT-LITE STATUS ==========")
         print("Branch:", branch)
-
         print("\nStaged files:", staged)
+        print("Staged deletions:", staged_deleted)
         print("Modified files:", modified)
         print("Untracked files:", untracked)
         print("Deleted files:", deleted)
@@ -824,38 +840,39 @@ class Repository:
         result = self.status()
 
         if any(result[key] for key in (
-            "staged", "modified", "untracked", "deleted"
+            "staged", "staged_deleted",
+            "modified", "deleted"
         )):
             raise RuntimeError(
                 "Commit or clean your changes before undoing!"
             )
 
-        self.build_undo_stack(current_id, commits)
-
-        undo_id = self.undo_stack.pop()
-
-        current_commit = commits[undo_id]
-        parent_id = current_commit["parent_id"]
-
         current_snapshot = self._get_commit_snapshot(
-            undo_id, commits
+            current_id, commits
         )
+
+        current_commit = commits[current_id]
+        parent_id = current_commit["parent_id"]
 
         parent_snapshot = self._get_commit_snapshot(
             parent_id, commits
         )
 
-        self._restore_snapshot(
-            current_snapshot,
-            parent_snapshot
-        )
+        changed_paths = set(current_snapshot) | set(parent_snapshot)
+
+        staging = []
+
+        for path in changed_paths:
+            if current_snapshot.get(path) != parent_snapshot.get(path):
+                staging.append(path)
 
         branches[branch] = parent_id
 
         self._write_json("branches.json", branches)
-        self._write_json("staging.json", [])
+        self._write_json("staging.json", sorted(staging))
 
         print("Latest commit undone successfully!")
+        print("Changes from the undone commit are now staged!")
     
     def build_commit_graph(self):
         if not self.is_initialized():

@@ -255,6 +255,13 @@ class MainWindow(QMainWindow):
         commit_layout.addWidget(self.commit_message)
         commit_layout.addWidget(self.commit_btn)
 
+        self.undo_btn = QPushButton("Undo Last Commit")
+        self.undo_btn.setObjectName("secondary_button")
+
+        commit_layout.addWidget(self.undo_btn)
+
+        self.undo_btn.clicked.connect(self.undo_commit)
+
         content_layout.addWidget(commit_panel)
 
         self.history_panel = QFrame()
@@ -449,7 +456,10 @@ class MainWindow(QMainWindow):
         self.commits_value.setText(str(len(history)))
 
         self.staged_value.setText(
-            str(len(status["staged"]))
+            str(
+                len(status["staged"]) +
+                len(status["staged_deleted"])
+            )
         )
 
         changes = (
@@ -468,11 +478,17 @@ class MainWindow(QMainWindow):
         for file_path in status["staged"]:
             self.staged_list.addItem(file_path)
 
+        for file_path in status["staged_deleted"]:
+            self.staged_list.addItem(f"{file_path}  [DELETED]")
+
         for file_path in status["modified"]:
             self.unstaged_list.addItem(file_path)
 
         for file_path in status["untracked"]:
             self.unstaged_list.addItem(file_path)
+
+        for file_path in status["deleted"]:
+            self.unstaged_list.addItem(f"{file_path}  [DELETED]")
 
         self.branch_list.clear()
 
@@ -492,7 +508,7 @@ class MainWindow(QMainWindow):
             )
 
             self.branch_list.addItem(item)
-
+    
     def stage_selected_file(self):
         if self.current_repo is None:
             return
@@ -507,7 +523,9 @@ class MainWindow(QMainWindow):
             )
             return
 
-        relative_path = selected.text()
+        relative_path = selected.text().replace(
+            "  [DELETED]", ""
+        )
 
         try:
             file_path = self.current_repo.root / relative_path
@@ -686,5 +704,46 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(
                 self,
                 "Branch Switching Error",
+                str(error)
+            )
+
+    def undo_commit(self):
+        if self.current_repo is None:
+            QMessageBox.warning(
+                self,
+                "No Repository",
+                "Please open a repository first."
+            )
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Confirm Undo",
+            "Are you sure you want to undo the last commit?\n\n"
+            "The repository will be restored to its previous commit.",
+            QMessageBox.StandardButton.Yes |
+            QMessageBox.StandardButton.No
+        )
+
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+
+            self.current_repo.undo_last_commit()
+
+            self.update_dashboard()
+
+            QMessageBox.information(
+                self,
+                "Commit Undone",
+                "The last commit was successfully undone."
+            )
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Undo Error",
                 str(error)
             )
