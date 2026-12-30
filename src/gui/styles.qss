@@ -97,3 +97,20 @@ QMainWindow {
     border-radius: 10px;
     font-size: 13px;
 }
+
+#welcome_card {
+    background-color: #1a1e2a;
+    border: 1px solid #303648;
+    border-radius: 12px;
+}
+
+#welcome_title {
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: bold;
+}
+
+#page_description {
+    color: #858b9c;
+    font-size: 13px;
+}

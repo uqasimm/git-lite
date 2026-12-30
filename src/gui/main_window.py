@@ -6,10 +6,15 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPushButton,
     QFrame,
-    QSizePolicy
+    QSizePolicy,
+    QFileDialog,
+    QMessageBox,
+    QGridLayout,
+    QGroupBox
 )
 
 from PyQt6.QtCore import Qt
+from src.core.repository import Repository
 
 class MainWindow(QMainWindow):
 
@@ -18,6 +23,8 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("Git-Lite")
         self.setMinimumSize(1100, 700)
+
+        self.current_repo = None
 
         self.setup_ui()
 
@@ -103,6 +110,7 @@ class MainWindow(QMainWindow):
         )
 
         header.addWidget(self.open_repo_btn)
+        self.open_repo_btn.clicked.connect(self.open_repository)
 
         content_layout.addLayout(header)
 
@@ -126,10 +134,48 @@ class MainWindow(QMainWindow):
 
         content_layout.addWidget(welcome)
 
+
         section_title = QLabel("Repository Overview")
         section_title.setObjectName("section_title")
 
         content_layout.addWidget(section_title)
+
+        cards_layout = QGridLayout()
+        cards_layout.setSpacing(15)
+
+        self.branch_value = QLabel("Not opened")
+        self.commits_value = QLabel("0")
+        self.staged_value = QLabel("0")
+        self.changes_value = QLabel("0")
+
+        self.branch_card = self.create_card(
+            "Current Branch", self.branch_value
+        )
+
+        self.commits_card = self.create_card(
+            "Total Commits", self.commits_value
+        )
+
+        self.staged_card = self.create_card(
+            "Staged Files", self.staged_value
+        )
+
+        self.changes_card = self.create_card(
+            "Changes", self.changes_value
+        )
+
+        cards_layout.addWidget(self.branch_card, 0, 0)
+        cards_layout.addWidget(self.commits_card, 0, 1)
+        cards_layout.addWidget(self.staged_card, 1, 0)
+        cards_layout.addWidget(self.changes_card, 1, 1)
+
+        content_layout.addLayout(cards_layout)
+
+        self.repo_path_label = QLabel("No repository opened")
+        self.repo_path_label.setObjectName("page_description")
+
+        content_layout.addWidget(self.repo_path_label)
+        content_layout.addStretch()
 
         info = QLabel(
             "No repository opened yet.\n\n"
@@ -144,6 +190,101 @@ class MainWindow(QMainWindow):
         )
 
         content_layout.addWidget(info)
-
         main_layout.addWidget(sidebar)
         main_layout.addWidget(content)
+
+    
+    def create_card(self, title, value_label):
+        card = QFrame()
+        card.setObjectName("welcome_card")
+
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 20, 20, 20)
+
+        title_label = QLabel(title)
+        title_label.setObjectName("page_description")
+
+        value_label.setObjectName("welcome_title")
+
+        layout.addWidget(title_label)
+        layout.addWidget(value_label)
+
+        return card
+
+    def open_repository(self):
+
+        folder = QFileDialog.getExistingDirectory(
+            self,
+            "Select Git-Lite Repository"
+        )
+
+        if not folder:
+            return
+
+        try:
+            repo = Repository(folder)
+
+            if not repo.is_initialized():
+
+                answer = QMessageBox.question(
+                    self,
+                    "Initialize Repository",
+                    "This folder is not a Git-Lite repository.\n"
+                    "Would you like to initialize it?",
+                    QMessageBox.StandardButton.Yes |
+                    QMessageBox.StandardButton.No
+                )
+
+                if answer == QMessageBox.StandardButton.Yes:
+                    repo.initialize()
+                else:
+                    return
+
+            self.current_repo = repo
+            self.update_dashboard()
+
+            QMessageBox.information(
+                self,
+                "Repository Opened",
+                f"Repository opened successfully!\n\n{folder}"
+            )
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Error",
+                str(error)
+            )
+
+    
+    def update_dashboard(self):
+
+        if self.current_repo is None:
+            return
+
+        repo = self.current_repo
+
+        branch = repo.get_current_branch()
+
+        history = repo.log()
+
+        status = repo.status()
+
+        self.branch_value.setText(branch)
+
+        self.commits_value.setText(str(len(history)))
+
+        self.staged_value.setText(
+            str(len(status["staged"]))
+        )
+
+        changes = (
+            len(status["modified"]) +
+            len(status["untracked"]) +
+            len(status["deleted"])
+        )
+
+        self.changes_value.setText(str(changes))
+
+        self.repo_path_label.setText(str(repo.root))
