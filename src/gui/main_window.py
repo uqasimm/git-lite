@@ -13,8 +13,16 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QListWidget,
     QListWidgetItem,
-    QLineEdit
+    QLineEdit,
+    QPlainTextEdit,
+    QTextBrowser,
+    QTextEdit
 )
+
+import html
+
+import difflib
+from pathlib import Path
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QScrollArea
@@ -264,6 +272,35 @@ class MainWindow(QMainWindow):
 
         content_layout.addWidget(commit_panel)
 
+        diff_panel = QFrame()
+        diff_panel.setObjectName("welcome_card")
+
+        diff_layout = QVBoxLayout(diff_panel)
+        diff_layout.setContentsMargins(20, 20, 20, 20)
+        diff_layout.setSpacing(12)
+
+        diff_title = QLabel("Diff Viewer")
+        diff_title.setObjectName("section_title")
+
+        diff_description = QLabel(
+            "Select a file to inspect its changes."
+        )
+        diff_description.setObjectName("page_description")
+
+        self.diff_output = QTextEdit()
+        self.diff_output.setObjectName("diff_output")
+        self.diff_output.setReadOnly(True)
+        self.diff_output.setPlaceholderText(
+            "File differences will appear here..."
+        )
+        self.diff_output.setMinimumHeight(250)
+
+        diff_layout.addWidget(diff_title)
+        diff_layout.addWidget(diff_description)
+        diff_layout.addWidget(self.diff_output)
+
+        content_layout.addWidget(diff_panel)
+
         self.history_panel = QFrame()
         self.history_panel.setObjectName("welcome_card")
 
@@ -349,6 +386,14 @@ class MainWindow(QMainWindow):
             lambda: scroll_area.ensureWidgetVisible(
                 self.branch_panel
             )
+        )
+
+        self.unstaged_list.itemDoubleClicked.connect(
+            lambda: self.show_file_diff(self.unstaged_list)
+        )
+
+        self.staged_list.itemDoubleClicked.connect(
+            lambda: self.show_file_diff(self.staged_list)
         )
     
     def create_card(self, title, value_label):
@@ -747,3 +792,118 @@ class MainWindow(QMainWindow):
                 "Undo Error",
                 str(error)
             )
+
+    def show_file_diff(self, file_list):
+        if self.current_repo is None:
+            QMessageBox.warning(
+                self,
+                "No Repository",
+                "Please open a repository first."
+            )
+            return
+        
+        selected_item = file_list.currentItem()
+
+        if selected_item is None:
+            QMessageBox.warning(
+                self,
+                "No File Selected",
+                "Please select a file first."
+            )
+            return
+
+        relative_path = selected_item.text()
+        relative_path = relative_path.replace("  [DELETED]", "").strip()
+
+        try:
+            commits = self.current_repo._read_json("commits.json")
+            branches = self.current_repo._read_json("branches.json")
+
+            current_branch = self.current_repo.get_current_branch()
+            commit_id = branches[current_branch]
+
+            snapshot = self.current_repo._get_commit_snapshot(
+                commit_id, commits
+            )
+
+            if relative_path in snapshot:
+                object_path = (
+                    self.current_repo.metadata_dir
+                    / "objects"
+                    / snapshot[relative_path]
+                )
+
+                old_content = object_path.read_text(
+                    encoding="utf-8"
+                )
+            else:
+                old_content = ""
+
+            file_path = self.current_repo.root / relative_path
+
+            if file_path.is_file():
+                new_content = file_path.read_text(
+                    encoding="utf-8"
+                )
+            else:
+                new_content = ""
+
+            diff = difflib.unified_diff(
+                old_content.splitlines(keepends=True),
+                new_content.splitlines(keepends=True),
+                fromfile=f"HEAD/{relative_path}",
+                tofile=f"WORKING/{relative_path}"
+            )
+
+            diff_text = "".join(diff)
+
+            if not diff_text:
+                diff_text = "No differences found."
+
+            self.display_colored_diff(diff_text)
+
+        except UnicodeDecodeError:
+            self.diff_output.setPlainText(
+                "Cannot display differences for a binary file."
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Diff Viewer Error",
+                str(error)
+            )
+
+    def display_colored_diff(self, diff_text):
+        colored_lines = []
+
+        for line in diff_text.splitlines():
+            escaped_line = html.escape(line)
+
+            if line.startswith("+++") or line.startswith("---"):
+                color = "#60a5fa"
+
+            elif line.startswith("+"):
+                color = "#22c55e"
+
+            elif line.startswith("-"):
+                color = "#ef4444"
+
+            elif line.startswith("@@"):
+                color = "#c084fc"
+
+            else:
+                color = "#e5e7eb"
+
+            colored_lines.append(
+                f'<span style="color: {color};">'
+                f'{escaped_line}</span>'
+            )
+
+        formatted_html = (
+            '<pre style="font-family: Consolas; font-size: 13px;">'
+            + "\n".join(colored_lines)
+            + "</pre>"
+        )
+
+        self.diff_output.setHtml(formatted_html)

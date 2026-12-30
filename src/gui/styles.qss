@@ -202,3 +202,13 @@ QScrollBar::add-page:vertical,
 QScrollBar::sub-page:vertical {
     background: none;
 }
+
+QPlainTextEdit#diff_output {
+    background-color: #111827;
+    color: #e5e7eb;
+    border: 1px solid #374151;
+    border-radius: 8px;
+    padding: 12px;
+    font-family: Consolas;
+    font-size: 13px;
+}
