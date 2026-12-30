@@ -24,9 +24,23 @@ import html
 import difflib
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QScrollArea
+from PyQt6.QtCore import Qt, QPointF
+from PyQt6.QtGui import (
+    QPen, QBrush, QColor, QFont, QPainter, QPolygonF
+)
+from PyQt6.QtWidgets import (
+    QScrollArea,
+    QGraphicsView,
+    QGraphicsScene,
+    QGraphicsEllipseItem,
+    QGraphicsLineItem,
+    QGraphicsTextItem,
+    QGraphicsPolygonItem,
+    QGraphicsRectItem,
+)
 from src.core.repository import Repository
+
+import math
 
 class MainWindow(QMainWindow):
 
@@ -318,6 +332,42 @@ class MainWindow(QMainWindow):
 
         content_layout.addWidget(self.history_panel)
 
+        graph_panel = QFrame()
+        graph_panel.setObjectName("welcome_card")
+
+        graph_layout = QVBoxLayout(graph_panel)
+        graph_layout.setContentsMargins(20, 20, 20, 20)
+        graph_layout.setSpacing(12)
+
+        graph_title = QLabel("Visual Commit Graph")
+        graph_title.setObjectName("section_title")
+
+        graph_description = QLabel(
+            "Visual representation of your repository history."
+        )
+        graph_description.setObjectName("page_description")
+
+        self.graph_scene = QGraphicsScene(self)
+
+        self.graph_view = QGraphicsView(self.graph_scene)
+        self.graph_view.setObjectName("commit_graph")
+        self.graph_view.setMinimumHeight(500)
+        self.graph_view.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.graph_view.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.graph_view.setDragMode(
+           QGraphicsView.DragMode.ScrollHandDrag
+        )
+
+        graph_layout.addWidget(graph_title)
+        graph_layout.addWidget(graph_description)
+        graph_layout.addWidget(self.graph_view)
+
+        content_layout.addWidget(graph_panel)
+
         self.branch_panel = QFrame()
         self.branch_panel.setObjectName("welcome_card")
 
@@ -553,6 +603,8 @@ class MainWindow(QMainWindow):
             )
 
             self.branch_list.addItem(item)
+
+        self.render_commit_graph()
     
     def stage_selected_file(self):
         if self.current_repo is None:
@@ -907,3 +959,215 @@ class MainWindow(QMainWindow):
         )
 
         self.diff_output.setHtml(formatted_html)
+    
+    def render_commit_graph(self):
+        self.graph_scene.clear()
+
+        if self.current_repo is None:
+            return
+
+        repo = self.current_repo
+
+        graph = repo.build_commit_graph()
+        commits = repo._read_json("commits.json")
+        branches = repo._read_json("branches.json")
+
+        if not graph.vertices:
+            self.graph_scene.addText("No commits to display.")
+            return
+
+        colors = [
+            "#3b82f6",
+            "#22c55e",
+            "#a78bfa",
+            "#f59e0b",
+            "#ec4899",
+            "#06b6d4",
+        ]
+
+        branch_names = list(branches.keys())
+
+        if "main" in branch_names:
+            branch_names.remove("main")
+            branch_names.insert(0, "main")
+
+        lane_by_commit = {}
+        branch_lanes = {}
+
+        for lane, branch_name in enumerate(branch_names):
+            branch_lanes[branch_name] = lane
+            current_id = branches[branch_name]
+
+            while (
+                current_id
+                and current_id in commits
+                and current_id not in lane_by_commit
+            ):
+                lane_by_commit[current_id] = lane
+                current_id = commits[current_id].get("parent_id", "")
+
+        for commit_id in graph.vertices:
+            if commit_id not in lane_by_commit:
+                lane_by_commit[commit_id] = 0
+
+        positions = {}
+        lane_spacing = 220
+        row_spacing = 110
+        start_x = 180
+        start_y = 70
+
+        for index, commit_id in enumerate(graph.vertices):
+            lane = lane_by_commit[commit_id]
+            positions[commit_id] = (
+                start_x + lane * lane_spacing,
+                start_y + index * row_spacing,
+            )
+
+        for source_index, neighbors in enumerate(graph.adjacency_list):
+            source_id = graph.vertices[source_index]
+
+            for destination_index in neighbors:
+                destination_id = graph.vertices[destination_index]
+
+                x1, y1 = positions[source_id]
+                x2, y2 = positions[destination_id]
+
+                dx = x2 - x1
+                dy = y2 - y1
+                distance = math.hypot(dx, dy)
+
+                if distance == 0:
+                    continue
+
+                unit_x = dx / distance
+                unit_y = dy / distance
+
+                radius = 24
+                start_x = x1 + unit_x * radius
+                start_y = y1 + unit_y * radius
+                end_x = x2 - unit_x * radius
+                end_y = y2 - unit_y * radius
+
+                is_merge = (
+                    commits[destination_id].get("merge_parent_id")
+                    == source_id
+                )
+
+                if is_merge:
+                    edge_color = QColor("#c084fc")
+                    pen = QPen(edge_color, 3)
+                    pen.setStyle(Qt.PenStyle.DashLine)
+                else:
+                    destination_lane = lane_by_commit[destination_id]
+                    edge_color = QColor(
+                        colors[destination_lane % len(colors)]
+                    )
+                    pen = QPen(edge_color, 2)
+
+                line = QGraphicsLineItem(
+                    start_x, start_y, end_x, end_y
+                )
+                line.setPen(pen)
+                self.graph_scene.addItem(line)
+
+                arrow_length = 12
+                arrow_width = 6
+
+                base_x = end_x - unit_x * arrow_length
+                base_y = end_y - unit_y * arrow_length
+                perpendicular_x = -unit_y
+                perpendicular_y = unit_x
+
+                arrow = QPolygonF([
+                    QPointF(end_x, end_y),
+                    QPointF(
+                        base_x + perpendicular_x * arrow_width,
+                        base_y + perpendicular_y * arrow_width,
+                    ),
+                    QPointF(
+                        base_x - perpendicular_x * arrow_width,
+                        base_y - perpendicular_y * arrow_width,
+                    ),
+                ])
+
+                arrow_item = QGraphicsPolygonItem(arrow)
+                arrow_item.setBrush(QBrush(edge_color))
+                arrow_item.setPen(QPen(edge_color, 1))
+                self.graph_scene.addItem(arrow_item)
+
+        for commit_id in graph.vertices:
+            x, y = positions[commit_id]
+            commit = commits[commit_id]
+            lane = lane_by_commit[commit_id]
+
+            node_color = QColor(colors[lane % len(colors)])
+
+            node = QGraphicsEllipseItem(
+                x - 22, y - 22, 44, 44
+            )
+            node.setBrush(QBrush(node_color))
+            node.setPen(QPen(QColor("#e2e8f0"), 2))
+            node.setToolTip(
+                f"{commit.get('message', '')}\\n"
+                f"Commit ID: {commit_id}"
+            )
+            self.graph_scene.addItem(node)
+
+            message = QGraphicsTextItem(
+                commit.get("message", "No message")
+            )
+            message.setDefaultTextColor(QColor("#e5e7eb"))
+            message.setFont(QFont("Segoe UI", 10))
+            message.setPos(x + 38, y - 15)
+            self.graph_scene.addItem(message)
+
+            short_id = QGraphicsTextItem(commit_id[:8])
+            short_id.setDefaultTextColor(QColor("#94a3b8"))
+            short_id.setFont(QFont("Consolas", 8))
+            short_id.setPos(x + 38, y + 5)
+            self.graph_scene.addItem(short_id)
+
+        for branch_name, commit_id in branches.items():
+            if commit_id not in positions:
+                continue
+
+            x, y = positions[commit_id]
+            lane = branch_lanes[branch_name]
+            tag_color = QColor(colors[lane % len(colors)])
+
+            tag_width = max(76, len(branch_name) * 8 + 20)
+            tag_x = x - tag_width - 35
+            tag_y = y - 13
+
+            tag = QGraphicsRectItem(
+                tag_x, tag_y, tag_width, 26
+            )
+            tag.setBrush(QBrush(tag_color))
+            tag.setPen(QPen(tag_color, 1))
+            self.graph_scene.addItem(tag)
+
+            label = QGraphicsTextItem(branch_name)
+            label.setDefaultTextColor(QColor("#ffffff"))
+            label.setFont(
+                QFont("Segoe UI", 9, QFont.Weight.Bold)
+            )
+            label.setPos(tag_x + 10, tag_y + 3)
+            self.graph_scene.addItem(label)
+
+        self.graph_scene.setSceneRect(
+            self.graph_scene.itemsBoundingRect().adjusted(
+                -30, -30, 200, 50
+            )
+        )
+
+        self.graph_view.setAlignment(
+            Qt.AlignmentFlag.AlignLeft |
+            Qt.AlignmentFlag.AlignTop
+        )
+
+        self.graph_view.setRenderHint(
+            QPainter.RenderHint.Antialiasing
+        )
+        self.graph_view.setRenderHint(
+            QPainter.RenderHint.TextAntialiasing
+        )

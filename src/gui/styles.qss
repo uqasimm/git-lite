@@ -212,3 +212,9 @@ QPlainTextEdit#diff_output {
     font-family: Consolas;
     font-size: 13px;
 }
+
+QGraphicsView#commit_graph {
+    background-color: #111827;
+    border: 1px solid #374151;
+    border-radius: 8px;
+}
