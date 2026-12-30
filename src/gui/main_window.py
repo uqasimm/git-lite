@@ -274,6 +274,48 @@ class MainWindow(QMainWindow):
 
         content_layout.addWidget(self.history_panel)
 
+        self.branch_panel = QFrame()
+        self.branch_panel.setObjectName("welcome_card")
+
+        branch_layout = QVBoxLayout(self.branch_panel)
+        branch_layout.setContentsMargins(20, 20, 20, 20)
+        branch_layout.setSpacing(12)
+
+        branch_title = QLabel("Branch Management")
+        branch_title.setObjectName("section_title")
+
+        branch_description = QLabel(
+            "Create and switch between repository branches."
+        )
+        branch_description.setObjectName("page_description")
+
+        self.branch_list = QListWidget()
+        self.branch_list.setObjectName("file_list")
+
+        self.branch_input = QLineEdit()
+        self.branch_input.setObjectName("commit_input")
+        self.branch_input.setPlaceholderText(
+            "Enter new branch name..."
+        )
+
+        self.create_branch_btn = QPushButton("+ Create Branch")
+        self.create_branch_btn.setObjectName("primary_button")
+
+        self.switch_branch_btn = QPushButton("Switch Branch")
+        self.switch_branch_btn.setObjectName("secondary_button")
+
+        branch_layout.addWidget(branch_title)
+        branch_layout.addWidget(branch_description)
+        branch_layout.addWidget(self.branch_list)
+        branch_layout.addWidget(self.branch_input)
+        branch_layout.addWidget(self.create_branch_btn)
+        branch_layout.addWidget(self.switch_branch_btn)
+
+        content_layout.addWidget(self.branch_panel)
+
+        self.create_branch_btn.clicked.connect(self.create_new_branch)
+        self.switch_branch_btn.clicked.connect(self.switch_selected_branch)
+
         self.commit_btn.clicked.connect(self.create_commit)
 
         self.stage_btn.clicked.connect(self.stage_selected_file)
@@ -293,6 +335,12 @@ class MainWindow(QMainWindow):
         self.history_btn.clicked.connect(
            lambda: scroll_area.ensureWidgetVisible(
                 self.history_panel
+            )
+        )
+
+        self.branches_btn.clicked.connect(
+            lambda: scroll_area.ensureWidgetVisible(
+                self.branch_panel
             )
         )
     
@@ -426,6 +474,25 @@ class MainWindow(QMainWindow):
         for file_path in status["untracked"]:
             self.unstaged_list.addItem(file_path)
 
+        self.branch_list.clear()
+
+        branches = repo.list_branches()
+        current_branch = repo.get_current_branch()
+
+        for branch_name in branches:
+
+            item = QListWidgetItem(branch_name)
+
+            if branch_name == current_branch:
+                item.setText(f"{branch_name}  (Current)")
+
+            item.setData(
+                Qt.ItemDataRole.UserRole,
+                branch_name
+            )
+
+            self.branch_list.addItem(item)
+
     def stage_selected_file(self):
         if self.current_repo is None:
             return
@@ -532,5 +599,92 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(
                 self,
                 "Commit Error",
+                str(error)
+            )
+    
+    def create_new_branch(self):
+
+        if self.current_repo is None:
+            QMessageBox.warning(
+                self,
+                "No Repository",
+                "Please open a repository first."
+            )
+            return
+
+        branch_name = self.branch_input.text().strip()
+
+        if not branch_name:
+            QMessageBox.warning(
+                self,
+                "Invalid Name",
+                "Please enter a branch name."
+            )
+            return
+
+        try:
+
+            self.current_repo.create_branch(branch_name)
+
+            self.branch_input.clear()
+
+            self.update_dashboard()
+
+            QMessageBox.information(
+                self,
+                "Branch Created",
+                f"Branch '{branch_name}' created successfully!"
+            )
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Branch Creation Error",
+                str(error)
+            )
+
+    def switch_selected_branch(self):
+
+        if self.current_repo is None:
+            QMessageBox.warning(
+                self,
+                "No Repository",
+                "Please open a repository first."
+            )
+            return
+
+        selected = self.branch_list.currentItem()
+
+        if selected is None:
+            QMessageBox.warning(
+                self,
+                "No Branch Selected",
+                "Please select a branch first."
+            )
+            return
+
+        branch_name = selected.data(
+            Qt.ItemDataRole.UserRole
+        )
+
+        try:
+
+            self.current_repo.switch_branch(branch_name)
+
+            self.update_dashboard()
+
+            QMessageBox.information(
+                self,
+                "Branch Switched",
+                f"Now switched to '{branch_name}'!"
+
+            )
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Branch Switching Error",
                 str(error)
             )
