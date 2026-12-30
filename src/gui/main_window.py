@@ -12,10 +12,12 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QGroupBox,
     QListWidget,
-    QListWidgetItem
+    QListWidgetItem,
+    QLineEdit
 )
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QScrollArea
 from src.core.repository import Repository
 
 class MainWindow(QMainWindow):
@@ -227,13 +229,49 @@ class MainWindow(QMainWindow):
 
         content_layout.addLayout(explorer_layout)
 
+        commit_panel = QFrame()
+        commit_panel.setObjectName("welcome_card")
+
+        commit_layout = QVBoxLayout(commit_panel)
+        commit_layout.setContentsMargins(20, 20, 20, 20)
+        commit_layout.setSpacing(12)
+
+        commit_title = QLabel("Create a Commit")
+        commit_title.setObjectName("section_title")
+
+        self.commit_message = QLineEdit()
+        self.commit_message.setObjectName("commit_input")
+        self.commit_message.setPlaceholderText(
+            "Enter your commit message..."
+        )
+
+        self.commit_btn = QPushButton("Commit Changes")
+        self.commit_btn.setObjectName("primary_button")
+        self.commit_btn.setCursor(
+            Qt.CursorShape.PointingHandCursor
+        )
+
+        commit_layout.addWidget(commit_title)
+        commit_layout.addWidget(self.commit_message)
+        commit_layout.addWidget(self.commit_btn)
+
+        content_layout.addWidget(commit_panel)
+
+        self.commit_btn.clicked.connect(self.create_commit)
+
         self.stage_btn.clicked.connect(self.stage_selected_file)
         self.unstage_btn.clicked.connect(self.unstage_selected_file)
 
         content_layout.addStretch()
         main_layout.addWidget(sidebar)
-        main_layout.addWidget(content)
 
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+
+        scroll_area.setWidget(content)
+
+        main_layout.addWidget(scroll_area)
     
     def create_card(self, title, value_label):
         card = QFrame()
@@ -397,5 +435,56 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(
                 self,
                 "Unstaging Error",
+                str(error)
+            )
+    
+    def create_commit(self):
+        if self.current_repo is None:
+            QMessageBox.warning(
+                self,
+                "No Repository",
+                "Please open a repository first."
+            )
+            return
+
+        message = self.commit_message.text().strip()
+
+        if not message:
+            QMessageBox.warning(
+                self,
+                "Empty Message",
+                "Please enter a commit message."
+            )
+            return
+
+        try:
+
+            staged_files = self.current_repo.get_staged_files()
+
+            if not staged_files:
+                QMessageBox.warning(
+                    self,
+                    "Nothing to Commit",
+                    "Please stage some files before committing."
+                )
+                return
+
+            self.current_repo.create_commit(message)
+
+            self.commit_message.clear()
+
+            self.update_dashboard()
+
+            QMessageBox.information(
+                self,
+                "Commit Successful",
+                "Your changes have been committed successfully!"
+            )
+
+        except Exception as error:
+
+            QMessageBox.critical(
+                self,
+                "Commit Error",
                 str(error)
             )
