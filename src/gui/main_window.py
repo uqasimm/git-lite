@@ -58,10 +58,10 @@ class MainWindow(QMainWindow):
         sidebar_layout.addWidget(subtitle)
         sidebar_layout.addSpacing(30)
 
-        self.dashboard_btn = QPushButton("  Dashboard")
-        self.repository_btn = QPushButton("  Repository")
-        self.history_btn = QPushButton("  Commit History")
-        self.branches_btn = QPushButton("  Branches")
+        self.dashboard_btn = QPushButton("   ◈   Dashboard")
+        self.repository_btn = QPushButton("   ▤   Repository")
+        self.history_btn = QPushButton("   ◷   Commit History")
+        self.branches_btn = QPushButton("   ⑂   Branches")
 
         buttons = [
             self.dashboard_btn,
@@ -257,6 +257,23 @@ class MainWindow(QMainWindow):
 
         content_layout.addWidget(commit_panel)
 
+        self.history_panel = QFrame()
+        self.history_panel.setObjectName("welcome_card")
+
+        history_layout = QVBoxLayout(self.history_panel)
+        history_layout.setContentsMargins(20, 20, 20, 20)
+
+        history_title = QLabel("Recent Commits")
+        history_title.setObjectName("section_title")
+
+        self.history_list = QListWidget()
+        self.history_list.setObjectName("file_list")
+
+        history_layout.addWidget(history_title)
+        history_layout.addWidget(self.history_list)
+
+        content_layout.addWidget(self.history_panel)
+
         self.commit_btn.clicked.connect(self.create_commit)
 
         self.stage_btn.clicked.connect(self.stage_selected_file)
@@ -272,6 +289,12 @@ class MainWindow(QMainWindow):
         scroll_area.setWidget(content)
 
         main_layout.addWidget(scroll_area)
+
+        self.history_btn.clicked.connect(
+           lambda: scroll_area.ensureWidgetVisible(
+                self.history_panel
+            )
+        )
     
     def create_card(self, title, value_label):
         card = QFrame()
@@ -336,7 +359,6 @@ class MainWindow(QMainWindow):
                 str(error)
             )
 
-    
     def update_dashboard(self):
 
         if self.current_repo is None:
@@ -347,6 +369,30 @@ class MainWindow(QMainWindow):
         branch = repo.get_current_branch()
 
         history = repo.log()
+
+        self.history_list.clear()
+
+        if not history:
+            self.history_list.addItem("No commits yet.")
+
+        else:
+            total_commits = len(history)
+
+            for index, commit in enumerate(history, start=1):
+
+                commit_number = total_commits - index + 1
+
+                commit_id = commit["id"]
+                message = commit["message"]
+                timestamp = commit["timestamp"]
+
+                display_text = (
+                    f"Commit #{commit_number}  |  {message}\n"
+                    f"ID: {commit_id}\n"
+                    f"Timestamp: {timestamp}"
+                )
+
+                self.history_list.addItem(display_text)
 
         status = repo.status()
 
