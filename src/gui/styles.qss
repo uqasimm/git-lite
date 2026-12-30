@@ -1,190 +1,231 @@
 QMainWindow {
-    background-color: #0f1117;
+    background-color: #0b0f19;
+    color: #e5e7eb;
+    font-family: "Segoe UI";
 }
 
 #sidebar {
-    background-color: #171a23;
-    border-right: 1px solid #292d3a;
+    background-color: #111725;
+    border-right: 1px solid #222b3c;
 }
 
 #logo {
-    color: #ffffff;
-    font-size: 25px;
+    color: #f8fafc;
+    font-size: 23px;
     font-weight: bold;
 }
 
 #sidebar_subtitle {
-    color: #858b9c;
-    font-size: 10px;
+    color: #7d8ba3;
+    font-size: 9px;
     letter-spacing: 2px;
+    font-weight: bold;
+}
+
+#sidebar_section {
+    color: #68768e;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    padding-left: 10px;
 }
 
 #nav_button {
     background-color: transparent;
-    color: #aeb4c3;
-    border: none;
-    border-radius: 7px;
+    color: #98a6bb;
+    border: 1px solid transparent;
+    border-radius: 9px;
     text-align: left;
     padding-left: 12px;
     font-size: 13px;
+    font-weight: 500;
 }
 
 #nav_button:hover {
-    background-color: #252a38;
-    color: white;
+    background-color: #202b40;
+    color: #ffffff;
+}
+
+#nav_button[active="true"] {
+    background-color: #292653;
+    color: #b6b1ff;
+    border: 1px solid #45408a;
+    font-weight: bold;
+}
+
+#sidebar_footer {
+    background-color: #192337;
+    border: 1px solid #29364b;
+    border-radius: 10px;
+}
+
+#footer_title {
+    color: #b7b2ff;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
 }
 
 #version_label {
-    color: #777f91;
-    font-size: 11px;
+    color: #77859d;
+    font-size: 10px;
 }
 
 #content {
-    background-color: #0f1117;
+    background-color: #0b0f19;
 }
 
 #page_title {
-    color: #ffffff;
-    font-size: 27px;
+    color: #f8fafc;
+    font-size: 29px;
     font-weight: bold;
 }
 
 #page_description {
-    color: #858b9c;
+    color: #8492a8;
+    font-size: 12px;
+}
+
+#section_title {
+    color: #f1f5f9;
+    font-size: 17px;
+    font-weight: bold;
+}
+
+#welcome_card {
+    background-color: #151e2e;
+    border: 1px solid #26344a;
+    border-radius: 13px;
+}
+
+#welcome_title {
+    color: #f8fafc;
+    font-size: 21px;
+    font-weight: bold;
+}
+
+#welcome_text {
+    color: #a4b1c5;
     font-size: 13px;
 }
 
 #primary_button {
     background-color: #635bff;
     color: white;
-    border: none;
-    border-radius: 7px;
-    padding: 11px 18px;
+    border: 1px solid #756eff;
+    border-radius: 8px;
+    padding: 11px 17px;
+    font-size: 12px;
     font-weight: bold;
 }
 
 #primary_button:hover {
     background-color: #7770ff;
+    border-color: #9690ff;
 }
 
-#welcome_card {
-    background-color: #1a1e2a;
-    border: 1px solid #303648;
-    border-radius: 12px;
-}
-
-#welcome_title {
-    color: white;
-    font-size: 20px;
-    font-weight: bold;
-}
-
-#welcome_text {
-    color: #aeb4c3;
-    font-size: 13px;
-}
-
-#section_title {
-    color: white;
-    font-size: 17px;
-    font-weight: bold;
-}
-
-#empty_state {
-    background-color: #171a23;
-    color: #858b9c;
-    border: 1px dashed #343a4a;
-    border-radius: 10px;
-    font-size: 13px;
-}
-
-#welcome_card {
-    background-color: #1a1e2a;
-    border: 1px solid #303648;
-    border-radius: 12px;
-}
-
-#welcome_title {
-    color: #ffffff;
-    font-size: 24px;
-    font-weight: bold;
-}
-
-#page_description {
-    color: #858b9c;
-    font-size: 13px;
-}
-
-#file_list {
-    background-color: #11151e;
-    color: #dce1eb;
-    border: 1px solid #303648;
-    border-radius: 7px;
-    padding: 7px;
-    outline: none;
-}
-
-#file_list::item {
-    padding: 9px;
-    border-radius: 5px;
-}
-
-#file_list::item:selected {
-    background-color: #403b82;
-    color: white;
-}
-
-#file_list::item:hover {
-    background-color: #252a38;
+#primary_button:pressed {
+    background-color: #5149db;
 }
 
 #secondary_button {
-    background-color: #303648;
-    color: white;
-    border: none;
-    border-radius: 7px;
-    padding: 10px;
+    background-color: #263349;
+    color: #dce5f2;
+    border: 1px solid #34445d;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: bold;
 }
 
 #secondary_button:hover {
-    background-color: #414960;
+    background-color: #34445d;
+    color: white;
+}
+
+#secondary_button:pressed {
+    background-color: #202b3e;
 }
 
 #commit_input {
-    background-color: #11151e;
-    color: #ffffff;
-    border: 1px solid #303648;
-    border-radius: 7px;
+    background-color: #0f1726;
+    color: #f8fafc;
+    border: 1px solid #303e55;
+    border-radius: 8px;
     padding: 12px;
     font-size: 13px;
+    selection-background-color: #635bff;
 }
 
 #commit_input:focus {
-    border: 1px solid #635bff;
+    border: 1px solid #7770ff;
 }
 
 #commit_input::placeholder {
-    color: #777f91;
+    color: #64748b;
+}
+
+#file_list {
+    background-color: #0f1726;
+    alternate-background-color: #131d2d;
+    color: #dce5f2;
+    border: 1px solid #29384f;
+    border-radius: 9px;
+    padding: 7px;
+    outline: none;
+    font-size: 12px;
+}
+
+#file_list::item {
+    padding: 11px 9px;
+    border-radius: 6px;
+    border-bottom: 1px solid #202b3d;
+}
+
+#file_list::item:hover {
+    background-color: #202d42;
+}
+
+#file_list::item:selected {
+    background-color: #39356e;
+    color: #ffffff;
+}
+
+QTextEdit#diff_output {
+    background-color: #0c1421;
+    color: #e5e7eb;
+    border: 1px solid #29384f;
+    border-radius: 9px;
+    padding: 13px;
+    font-family: Consolas;
+    font-size: 13px;
+    selection-background-color: #45408a;
+}
+
+QGraphicsView#commit_graph {
+    background-color: #0c1421;
+    border: 1px solid #29384f;
+    border-radius: 10px;
 }
 
 QScrollArea {
     border: none;
-    background-color: #0f1117;
+    background-color: #0b0f19;
 }
 
 QScrollArea > QWidget > QWidget {
-    background-color: #0f1117;
+    background-color: #0b0f19;
 }
 
 QScrollBar:vertical {
-    background-color: #0f1117;
+    background-color: #0b0f19;
     width: 10px;
-    margin: 0px;
+    margin: 0;
     border: none;
 }
 
 QScrollBar::handle:vertical {
-    background-color: #3b4152;
+    background-color: #344158;
     min-height: 35px;
     border-radius: 5px;
 }
@@ -195,26 +236,48 @@ QScrollBar::handle:vertical:hover {
 
 QScrollBar::add-line:vertical,
 QScrollBar::sub-line:vertical {
-    height: 0px;
+    height: 0;
 }
 
 QScrollBar::add-page:vertical,
 QScrollBar::sub-page:vertical {
-    background: none;
+    background: transparent;
 }
 
-QPlainTextEdit#diff_output {
-    background-color: #111827;
-    color: #e5e7eb;
-    border: 1px solid #374151;
-    border-radius: 8px;
-    padding: 12px;
-    font-family: Consolas;
-    font-size: 13px;
+QScrollBar:horizontal {
+    background-color: #0b0f19;
+    height: 10px;
+    border: none;
 }
 
-QGraphicsView#commit_graph {
-    background-color: #111827;
-    border: 1px solid #374151;
-    border-radius: 8px;
+QScrollBar::handle:horizontal {
+    background-color: #344158;
+    min-width: 35px;
+    border-radius: 5px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: #635bff;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    background: transparent;
+}
+
+QLineEdit::selection,
+QTextEdit::selection {
+    background-color: #5149db;
+    color: white;
+}
+
+#stat_value {
+    color: #a9a3ff;
+    font-size: 27px;
+    font-weight: bold;
 }

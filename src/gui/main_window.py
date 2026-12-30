@@ -42,6 +42,8 @@ from src.core.repository import Repository
 
 import math
 
+from PyQt6.QtSvgWidgets import QSvgWidget
+
 class MainWindow(QMainWindow):
 
     def __init__(self):
@@ -62,13 +64,25 @@ class MainWindow(QMainWindow):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
+        
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(230)
+        sidebar.setFixedWidth(245)
 
         sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(20, 25, 20, 20)
-        sidebar_layout.setSpacing(12)
+        sidebar_layout.setContentsMargins(18, 25, 18, 20)
+        sidebar_layout.setSpacing(9)
+
+        brand_layout = QHBoxLayout()
+        brand_layout.setSpacing(11)
+
+        logo_icon = QSvgWidget(
+            str(Path(__file__).with_name("git_logo.svg"))
+        )
+        logo_icon.setFixedSize(42, 42)
+
+        brand_text_layout = QVBoxLayout()
+        brand_text_layout.setSpacing(1)
 
         logo = QLabel("Git-Lite")
         logo.setObjectName("logo")
@@ -76,33 +90,60 @@ class MainWindow(QMainWindow):
         subtitle = QLabel("VERSION CONTROL")
         subtitle.setObjectName("sidebar_subtitle")
 
-        sidebar_layout.addWidget(logo)
-        sidebar_layout.addWidget(subtitle)
-        sidebar_layout.addSpacing(30)
+        brand_text_layout.addWidget(logo)
+        brand_text_layout.addWidget(subtitle)
 
-        self.dashboard_btn = QPushButton("   ◈   Dashboard")
-        self.repository_btn = QPushButton("   ▤   Repository")
-        self.history_btn = QPushButton("   ◷   Commit History")
-        self.branches_btn = QPushButton("   ⑂   Branches")
+        brand_layout.addWidget(logo_icon)
+        brand_layout.addLayout(brand_text_layout)
+        brand_layout.addStretch()
 
-        buttons = [
+        sidebar_layout.addLayout(brand_layout)
+        sidebar_layout.addSpacing(35)
+
+        # Navigation section
+        nav_heading = QLabel("WORKSPACE")
+        nav_heading.setObjectName("sidebar_section")
+        sidebar_layout.addWidget(nav_heading)
+        sidebar_layout.addSpacing(7)
+
+        self.dashboard_btn = QPushButton("   ◈    Dashboard")
+        self.repository_btn = QPushButton("   ▤    Repository")
+        self.history_btn = QPushButton("   ◷    Commit History")
+        self.branches_btn = QPushButton("   ⑂    Branches")
+
+        self.nav_buttons = [
             self.dashboard_btn,
             self.repository_btn,
             self.history_btn,
             self.branches_btn
         ]
 
-        for button in buttons:
+        for button in self.nav_buttons:
             button.setObjectName("nav_button")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setMinimumHeight(42)
+            button.setMinimumHeight(46)
+            button.setProperty("active", False)
             sidebar_layout.addWidget(button)
 
         sidebar_layout.addStretch()
 
-        version = QLabel("Git-Lite v1.0")
+        footer = QFrame()
+        footer.setObjectName("sidebar_footer")
+
+        footer_layout = QVBoxLayout(footer)
+        footer_layout.setContentsMargins(13, 13, 13, 13)
+        footer_layout.setSpacing(5)
+
+        footer_title = QLabel("GIT-LITE")
+        footer_title.setObjectName("footer_title")
+
+        version = QLabel("Desktop Client  •  v1.0")
         version.setObjectName("version_label")
-        sidebar_layout.addWidget(version)
+
+        footer_layout.addWidget(footer_title)
+        footer_layout.addWidget(version)
+
+        sidebar_layout.addWidget(footer)
 
         content = QWidget()
         content.setObjectName("content")
@@ -379,7 +420,7 @@ class MainWindow(QMainWindow):
         branch_title.setObjectName("section_title")
 
         branch_description = QLabel(
-            "Create and switch between repository branches."
+            "Create, switch, and merge repository branches."
         )
         branch_description.setObjectName("page_description")
 
@@ -398,17 +439,22 @@ class MainWindow(QMainWindow):
         self.switch_branch_btn = QPushButton("Switch Branch")
         self.switch_branch_btn.setObjectName("secondary_button")
 
+        self.merge_branch_btn = QPushButton("Merge into Current Branch")
+        self.merge_branch_btn.setObjectName("primary_button")
+
         branch_layout.addWidget(branch_title)
         branch_layout.addWidget(branch_description)
         branch_layout.addWidget(self.branch_list)
         branch_layout.addWidget(self.branch_input)
         branch_layout.addWidget(self.create_branch_btn)
         branch_layout.addWidget(self.switch_branch_btn)
+        branch_layout.addWidget(self.merge_branch_btn)
 
         content_layout.addWidget(self.branch_panel)
 
         self.create_branch_btn.clicked.connect(self.create_new_branch)
         self.switch_branch_btn.clicked.connect(self.switch_selected_branch)
+        self.merge_branch_btn.clicked.connect(self.merge_selected_branch)
 
         self.commit_btn.clicked.connect(self.create_commit)
 
@@ -426,17 +472,23 @@ class MainWindow(QMainWindow):
 
         main_layout.addWidget(scroll_area)
 
+        self.dashboard_btn.clicked.connect(
+            lambda: self.navigate_to(welcome, self.dashboard_btn)
+        )
+
+        self.repository_btn.clicked.connect(
+            lambda: self.navigate_to(unstaged_panel, self.repository_btn)
+        )
+
         self.history_btn.clicked.connect(
-           lambda: scroll_area.ensureWidgetVisible(
-                self.history_panel
-            )
+            lambda: self.navigate_to(self.history_panel, self.history_btn)
         )
 
         self.branches_btn.clicked.connect(
-            lambda: scroll_area.ensureWidgetVisible(
-                self.branch_panel
-            )
+            lambda: self.navigate_to(self.branch_panel, self.branches_btn)
         )
+
+        self.set_active_nav(self.dashboard_btn)
 
         self.unstaged_list.itemDoubleClicked.connect(
             lambda: self.show_file_diff(self.unstaged_list)
@@ -445,6 +497,25 @@ class MainWindow(QMainWindow):
         self.staged_list.itemDoubleClicked.connect(
             lambda: self.show_file_diff(self.staged_list)
         )
+
+    def set_active_nav(self, active_button):
+            for button in self.nav_buttons:
+                button.setProperty(
+                    "active",
+                    button is active_button
+                )
+
+                button.style().unpolish(button)
+                button.style().polish(button)
+                button.update()
+
+    def navigate_to(self, target, button):
+            self.set_active_nav(button)
+
+            scroll_area = self.centralWidget().findChild(QScrollArea)
+
+            if scroll_area:
+                scroll_area.ensureWidgetVisible(target)
     
     def create_card(self, title, value_label):
         card = QFrame()
@@ -456,7 +527,7 @@ class MainWindow(QMainWindow):
         title_label = QLabel(title)
         title_label.setObjectName("page_description")
 
-        value_label.setObjectName("welcome_title")
+        value_label.setObjectName("stat_value")
 
         layout.addWidget(title_label)
         layout.addWidget(value_label)
@@ -804,6 +875,92 @@ class MainWindow(QMainWindow):
                 str(error)
             )
 
+    def merge_selected_branch(self):
+
+        if self.current_repo is None:
+            QMessageBox.warning(
+                self,
+                "No Repository",
+                "Please open a repository first."
+            )
+            return
+
+        selected = self.branch_list.currentItem()
+
+        if selected is None:
+            QMessageBox.warning(
+                self,
+                "No Branch Selected",
+                "Please select the branch you want to merge."
+            )
+            return
+
+        branch_name = selected.data(
+            Qt.ItemDataRole.UserRole
+        )
+
+        current_branch = self.current_repo.get_current_branch()
+
+        if branch_name == current_branch:
+            QMessageBox.warning(
+                self,
+                "Invalid Merge",
+                "You cannot merge the current branch into itself. "
+                "Select another branch."
+            )
+            return
+
+        # This implementation requires a clean working tree before merging.
+        status = self.current_repo.status()
+
+        has_changes = any([
+            status["staged"],
+            status["staged_deleted"],
+            status["modified"],
+            status["untracked"],
+            status["deleted"],
+        ])
+
+        if has_changes:
+            QMessageBox.warning(
+                self,
+                "Working Tree Not Clean",
+                "Please commit or otherwise clear all pending changes "
+                "before merging branches."
+            )
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Confirm Merge",
+            f"Merge '{branch_name}' into '{current_branch}'?\n\n"
+            "This will create a merge commit in the current branch.",
+            QMessageBox.StandardButton.Yes |
+            QMessageBox.StandardButton.No
+        )
+
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            self.current_repo.merge_branch(branch_name)
+
+            self.update_dashboard()
+
+            QMessageBox.information(
+                self,
+                "Merge Successful",
+                f"Branch '{branch_name}' was successfully merged "
+                f"into '{current_branch}'."
+            )
+
+        except Exception as error:
+            QMessageBox.critical(
+                self,
+                "Merge Error",
+                str(error)
+            )
+
     def undo_commit(self):
         if self.current_repo is None:
             QMessageBox.warning(
@@ -959,6 +1116,7 @@ class MainWindow(QMainWindow):
         )
 
         self.diff_output.setHtml(formatted_html)
+
     
     def render_commit_graph(self):
         self.graph_scene.clear()
@@ -976,13 +1134,14 @@ class MainWindow(QMainWindow):
             self.graph_scene.addText("No commits to display.")
             return
 
+        # Each branch gets a distinct color and horizontal lane.
         colors = [
-            "#3b82f6",
-            "#22c55e",
-            "#a78bfa",
-            "#f59e0b",
-            "#ec4899",
-            "#06b6d4",
+            "#3b82f6",  # Blue
+            "#22c55e",  # Green
+            "#a78bfa",  # Purple
+            "#f59e0b",  # Orange
+            "#ec4899",  # Pink
+            "#06b6d4",  # Cyan
         ]
 
         branch_names = list(branches.keys())
@@ -994,6 +1153,8 @@ class MainWindow(QMainWindow):
         lane_by_commit = {}
         branch_lanes = {}
 
+        # Assign each branch's first-parent history to its lane.
+        # Shared commits keep the lane assigned by the first branch.
         for lane, branch_name in enumerate(branch_names):
             branch_lanes[branch_name] = lane
             current_id = branches[branch_name]
@@ -1006,10 +1167,12 @@ class MainWindow(QMainWindow):
                 lane_by_commit[current_id] = lane
                 current_id = commits[current_id].get("parent_id", "")
 
+        # Include commits that are not reachable from a current branch tip.
         for commit_id in graph.vertices:
             if commit_id not in lane_by_commit:
                 lane_by_commit[commit_id] = 0
 
+        # Position commits in chronological rows and branch lanes.
         positions = {}
         lane_spacing = 220
         row_spacing = 110
@@ -1023,6 +1186,7 @@ class MainWindow(QMainWindow):
                 start_y + index * row_spacing,
             )
 
+        # Draw parent-to-child connections before drawing the commit nodes.
         for source_index, neighbors in enumerate(graph.adjacency_list):
             source_id = graph.vertices[source_index]
 
@@ -1042,6 +1206,7 @@ class MainWindow(QMainWindow):
                 unit_x = dx / distance
                 unit_y = dy / distance
 
+                # Stop the line at the edge of each circular commit node.
                 radius = 24
                 start_x = x1 + unit_x * radius
                 start_y = y1 + unit_y * radius
@@ -1070,6 +1235,7 @@ class MainWindow(QMainWindow):
                 line.setPen(pen)
                 self.graph_scene.addItem(line)
 
+                # Add an arrowhead pointing toward the child commit.
                 arrow_length = 12
                 arrow_width = 6
 
@@ -1095,6 +1261,7 @@ class MainWindow(QMainWindow):
                 arrow_item.setPen(QPen(edge_color, 1))
                 self.graph_scene.addItem(arrow_item)
 
+        # Draw commit nodes and their labels.
         for commit_id in graph.vertices:
             x, y = positions[commit_id]
             commit = commits[commit_id]
@@ -1127,6 +1294,7 @@ class MainWindow(QMainWindow):
             short_id.setPos(x + 38, y + 5)
             self.graph_scene.addItem(short_id)
 
+        # Draw colored branch tags beside their latest commits.
         for branch_name, commit_id in branches.items():
             if commit_id not in positions:
                 continue
@@ -1154,6 +1322,7 @@ class MainWindow(QMainWindow):
             label.setPos(tag_x + 10, tag_y + 3)
             self.graph_scene.addItem(label)
 
+        # Fit the scene bounds without shrinking the graph to the viewport.
         self.graph_scene.setSceneRect(
             self.graph_scene.itemsBoundingRect().adjusted(
                 -30, -30, 200, 50
